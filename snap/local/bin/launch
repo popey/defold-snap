@@ -15,10 +15,22 @@ if [ ! "$current_version" == "$new_version" ]; then
   # Strip numeric (x1, 3 etc) from the end of these variables
   # so we can append the 'current' text literal so we don't end up with
   # config files with numbered paths hard-wired in them
-  CURRENT_USER_DATA=$(dirname $SNAP_USER_DATA)
-  CURRENT_SNAP=$(dirname $SNAP)
+  CURRENT_USER_DATA=$(dirname "$SNAP_USER_DATA")
+  CURRENT_SNAP=$(dirname "$SNAP")
   sed -i "s|linux = |linux = -Duser.home=$CURRENT_USER_DATA/current|" "$SNAP_USER_DATA"/config
   sed -i "s|resourcespath = |resourcespath = $CURRENT_SNAP/current|" "$SNAP_USER_DATA"/config
+fi
+
+# Defold extracts build helpers such as glslang to java.io.tmpdir and executes
+# them. Snap-private /tmp can be mounted noexec, so use writable snap data.
+# Update the path on every launch because snapd copies configs between revisions.
+exec_tmp="$SNAP_USER_DATA/exec-tmp"
+mkdir -p "$exec_tmp"
+chmod 700 "$exec_tmp"
+if grep -q -- '-Djava.io.tmpdir=' "$SNAP_USER_DATA/config"; then
+  sed -i "s|-Djava\.io\.tmpdir=[^,]*|-Djava.io.tmpdir=$exec_tmp|" "$SNAP_USER_DATA/config"
+else
+  sed -i "s|^linux = |linux = -Djava.io.tmpdir=$exec_tmp,|" "$SNAP_USER_DATA/config"
 fi
 
 "$SNAP_USER_DATA"/Defold "$@"
